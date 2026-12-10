@@ -1,39 +1,55 @@
-# Mega TTS/Automation Hub
+# RSS-do-cybertts
 
-Mały, modularny hub API (FastAPI) do:
-- generowania mowy (TTS),
-- briefingu audio (RSS + giełda + „pogoda”),
-- prostych zapytań OSINT (DuckDuckGo/Whois),
-- lekkiego modułu „chaos” do testów odpowiedzi.
+**Lokalny hub FastAPI** do briefingu audio, TTS i prostych narzędzi OSINT — zaprojektowany tak, żeby działał razem z [Cyber Sygnał](https://github.com/technoporada/cyber-sygnal).
 
-Projekt jest prosty celowo: ma być łatwy do odpalenia i rozbudowy.
+> Jeden lokalny serwer. Proste API. Audio na żądanie.
 
-## Co tu poprawiłem / dopracowałem
+---
 
-- Naprawiony bug `EdgeTTS` w kontekście async FastAPI (`asyncio.run()` w running loop).
-- Lazy importy dla opcjonalnych zależności (TTS/Gemini) — mniejsze ryzyko wywalenia przy imporcie.
-- Bezpieczniejsze OSINT: URL-encoding zapytań/domen, `raise_for_status()`, odporniejsze parsowanie wyników.
-- RSS/briefing: obsługa braku `GOOGLE_API_KEY`, pustych feedów i pustych danych giełdowych.
-- API: walidacja pustych danych, zwracanie `audio_url`, endpoint do pobrania audio, health/feeds/whois.
-- CORS konfigurowalny przez env (`CORS_ORIGINS`).
-- Dodane `.env.example` i `.gitignore`.
+## Co robi ten projekt
+
+| Obszar | Możliwości |
+|---|---|
+| **TTS** | Zamiana tekstu na mowę (Edge TTS), zwrot pliku audio + URL |
+| **Cyber briefing** | Briefing audio z wpisów z Cyber Sygnał (`/api/v1/cyber-signal/briefing`) |
+| **Integracja Cyber Sygnał** | Pobieranie wpisów z lokalnego API lub `data/items.json` |
+| **RSS / AI (opcjonalnie)** | Podsumowania RSS z użyciem Gemini (`GOOGLE_API_KEY`) |
+| **OSINT helpers** | Proste endpointy DuckDuckGo / Whois (scrape) |
+| **Audio delivery** | Serwowanie wygenerowanych plików przez `/audio/*` |
+
+## Architektura (2 projekty, 1 flow)
+
+```text
+┌──────────────────────────────┐                    ┌──────────────────────────────┐
+│        Cyber Sygnał          │   GET /api/items   │       RSS-do-cybertts        │
+│  localhost:8777              │ ◀────────────────  │  localhost:8000              │
+│  RSS + kategorie + CVE + UI  │                    │  FastAPI + TTS + briefing    │
+│                              │  POST /generate-   │                              │
+│  przycisk "Czytaj (hub)" ────┼──── speech ─────▶  │  Edge TTS → MP3              │
+│                              │ ◀──── audio_url ───┼── /audio/tts_*.mp3           │
+└──────────────────────────────┘                    └──────────────────────────────┘
+```
 
 ## Szybki start (Linux)
 
 ```bash
+git clone https://github.com/technoporada/RSS-do-cybertts.git
+cd RSS-do-cybertts
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env  # uzupełnij GOOGLE_API_KEY jeśli chcesz briefing RSS+AI
+cp .env.example .env   # opcjonalnie: GOOGLE_API_KEY
 python main.py
 ```
 
-Aplikacja: `http://127.0.0.1:8000`  
-Swagger/OpenAPI: `http://127.0.0.1:8000/docs`
+- App: <http://127.0.0.1:8000>
+- Swagger / OpenAPI: <http://127.0.0.1:8000/docs>
 
 ## Szybki start (Windows PowerShell)
 
 ```powershell
+git clone https://github.com/technoporada/RSS-do-cybertts.git
+cd RSS-do-cybertts
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -45,26 +61,32 @@ python .\main.py
 
 ```env
 GOOGLE_API_KEY=twoj_klucz_gemini_tutaj
+
+# CORS (opcjonalnie)
 # CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+
+# Integracja z cyber-sygnal (opcjonalnie)
+# CYBER_SYGNAL_ITEMS_PATH=/home/h5n1/Projekty/Projekty-Technoporada/cyber-sygnal/data/items.json
+# CYBER_SYGNAL_API=http://127.0.0.1:8777/api/items
 ```
 
-- `GOOGLE_API_KEY` jest potrzebny do `GET /api/v1/get-briefing` (podsumowanie RSS przez Gemini).
-- Bez klucza inne endpointy (np. TTS/OSINT/health) mogą działać normalnie.
+- `GOOGLE_API_KEY` jest potrzebny do endpointu briefingu RSS+AI (`/api/v1/get-briefing`).
+- Bez klucza działają m.in. TTS, OSINT, health, integracja z Cyber Sygnał.
 
-## Endpointy API
+## API (najważniejsze endpointy)
 
 - `GET /` — status serwisu
-- `GET /api/v1/health` — prosty healthcheck
-- `GET /api/v1/feeds` — lista dostępnych źródeł RSS
-- `POST /api/v1/generate-speech` — TTS (Edge TTS), body: `{ "text": "..." }`
-- `GET /api/v1/get-briefing?city=Warszawa&ticker=AAPL` — briefing audio
-- `GET /api/v1/cyber-signal/items?limit=10&category=Podatności` — pobiera wpisy z lokalnego `cyber-sygnal` (API lub `data/items.json`)
-- `GET /api/v1/cyber-signal/briefing?limit=5&category=Wycieki` — robi briefing TTS z wpisów `cyber-sygnal`
-- `GET /api/v1/osint-search?query=...` — szybkie wyszukiwanie DuckDuckGo (scrape HTML)
-- `GET /api/v1/whois?domain=example.com` — prosty whois (scrape)
-- `POST /api/v1/process-command` — demo komenda/chaos response
-- `GET /api/v1/audio/{filename}` — pobranie wygenerowanego pliku audio
-- `GET /audio/{filename}` — statyczny mount katalogu audio
+- `GET /api/v1/health` — healthcheck
+- `GET /api/v1/feeds` — dostępne źródła RSS (lokalne)
+- `POST /api/v1/generate-speech` — TTS, body: `{ "text": "..." }`
+- `GET /api/v1/get-briefing?city=Warszawa&ticker=AAPL` — briefing audio (RSS+AI)
+- `GET /api/v1/cyber-signal/items?limit=10&category=Podatności` — wpisy z Cyber Sygnał
+- `GET /api/v1/cyber-signal/briefing?limit=5&category=Wycieki` — briefing audio z Cyber Sygnał
+- `GET /api/v1/osint-search?query=...` — szybkie wyszukiwanie DuckDuckGo
+- `GET /api/v1/whois?domain=example.com` — prosty whois
+- `POST /api/v1/process-command` — demo endpoint komend/chaos
+- `GET /api/v1/audio/{filename}` — pobranie audio
+- `GET /audio/{filename}` — statyczny mount audio
 
 ## Przykłady
 
@@ -72,68 +94,59 @@ GOOGLE_API_KEY=twoj_klucz_gemini_tutaj
 # TTS
 curl -X POST http://127.0.0.1:8000/api/v1/generate-speech \
   -H 'Content-Type: application/json' \
-  -d '{"text":"Cześć, to test systemu."}'
+  -d '{"text":"Cześć, to test systemu Cyber Sygnał."}'
+
+# Wpisy z Cyber Sygnał
+curl "http://127.0.0.1:8000/api/v1/cyber-signal/items?limit=5"
+
+# Briefing audio z Cyber Sygnał
+curl "http://127.0.0.1:8000/api/v1/cyber-signal/briefing?limit=5&category=Podatności"
 
 # OSINT
 curl "http://127.0.0.1:8000/api/v1/osint-search?query=otwartezrodla+cybersecurity"
-
-# WHOIS
-curl "http://127.0.0.1:8000/api/v1/whois?domain=example.com"
-
-# Briefing
-curl "http://127.0.0.1:8000/api/v1/get-briefing?city=Warszawa&ticker=AAPL"
 ```
 
 Odpowiedzi TTS/briefing zwracają `audio_url` (np. `/audio/tts_xxx.mp3`).
 
-## Struktura
+## Integracja z Cyber Sygnał (2 min)
 
-- `main.py` — FastAPI app + CORS + static audio
-- `api/routes.py` — endpointy
-- `services/tts_service.py` — silniki TTS (Edge/Piper/pyttsx3)
-- `services/rss_service.py` — RSS + Gemini + dane rynkowe
-- `services/briefing_service.py` — składanie briefingu
-- `services/osint_service.py` — proste OSINT (DuckDuckGo/Whois)
-- `services/chaos_engine.py` — losowe odpowiedzi/chaos
+1. Uruchom **Cyber Sygnał** na `127.0.0.1:8777`
+2. Uruchom **RSS-do-cybertts** na `127.0.0.1:8000`
+3. W Cyber Sygnał kliknij **„Czytaj (hub)”** przy wpisie
 
-## Integracja z cyber-sygnal
+Efekt: Cyber Sygnał dostarcza treść, a RSS-do-cybertts generuje i odtwarza audio.
 
-Oba projekty mogą działać razem:
+## Struktura projektu
 
-- `cyber-sygnal` (`127.0.0.1:8777`) zbiera newsy RSS/cyber i ma UI.
-- `RSS--do-cybertts` (`127.0.0.1:8000`) robi TTS/briefingi.
-
-W `cyber-sygnal` przy każdym wpisie jest przycisk **„Czytaj (hub)”** — wysyła tekst do lokalnego `RSS--do-cybertts` i odtwarza audio.
-`RSS--do-cybertts` ma też endpointy:
-
-```bash
-# wpisy z cyber-sygnal
-curl "http://127.0.0.1:8000/api/v1/cyber-signal/items?limit=5"
-
-# briefing audio z cyber-sygnal
-curl "http://127.0.0.1:8000/api/v1/cyber-signal/briefing?limit=5&category=Podatności"
+```text
+.
+├── main.py                        # FastAPI app + CORS + static audio
+├── api/routes.py                  # endpointy API
+├── services/
+│   ├── tts_service.py             # Edge/Piper/pyttsx3
+│   ├── rss_service.py             # RSS + Gemini + dane rynkowe
+│   ├── briefing_service.py        # składanie briefingu
+│   ├── cyber_signal_service.py    # integracja z Cyber Sygnał
+│   ├── osint_service.py           # DuckDuckGo / Whois
+│   └── chaos_engine.py            # tryb chaos/demo
+├── .env.example
+└── requirements.txt
 ```
 
-Opcjonalnie możesz wskazać ścieżkę/API:
+## Uwagi
 
-```env
-CYBER_SYGNAL_ITEMS_PATH=/home/h5n1/Projekty/Projekty-Technoporada/cyber-sygnal/data/items.json
-CYBER_SYGNAL_API=http://127.0.0.1:8777/api/items
-```
+- OSINT opiera się na prostym scrapingu HTML (DuckDuckGo/Whois) — układ stron może się zmienić.
+- TTS wymaga dostępu do wybranego silnika (np. Edge TTS online). 
+- To projekt lokalny/hobbystyczny — przed wystawieniem publicznie warto dodać auth, limity i cache.
 
-## Pomysły na kolejne kroki (sensowne)
+## Roadmap (pomysły)
 
-- Dodać cache dla RSS/OSINT/briefingów (mniej requestów, szybsze odpowiedzi).
-- Dodać normalne logowanie + `request_id` (łatwiejszy debug).
-- Dodać testy (`pytest`) dla endpointów i serwisów (mock HTTP/AI).
-- Oddzielić „pogodę” na prawdziwy provider API (teraz jest placeholder).
-- Dodać kolejkę zadań (np. briefing w tle) i TTL/czyszczenie starych plików audio.
-- Dodać auth/token dla endpointów, jeśli ma to wyjść poza localhost.
-- Dodać Dockerfile + docker-compose dla szybkiego deployu.
-
-## Uwaga
-
-OSINT opiera się na prostym scrapingu HTML (DuckDuckGo/Whois) — układ stron może się zmienić. Do stabilnego użycia lepiej podpiąć oficjalne API/providerów.
+- Cache RSS/OSINT/briefingów
+- Request ID + lepsze logowanie
+- Testy `pytest` z mockami
+- Prawdziwy provider pogody
+- Kolejka zadań + TTL dla plików audio
+- Dockerfile / docker-compose
 
 ---
-**Autor:** Arek h5n1@dr.com
+**Autor:** Arek (h5n1@dr.com)
