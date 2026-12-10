@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+audio_files/*.wav
+audio_files/*.mp3
+*.log
+.DS_Store

@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+pydantic
+python-multipart
+edge-tts
+pyttsx3
+feedparser
+requests
+google-generativeai
+yfinance
+pydub
+python-dotenv
+ollama
+SpeechRecognition
