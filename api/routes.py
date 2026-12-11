@@ -11,6 +11,8 @@ from services.rss_service import RssService
 from services.tts_service import AUDIO_FILES_DIR, TtsEngineRegistry
 
 from services.cyber_signal_service import CyberSignalService
+from services.translate_service import translate_text
+
 
 router = APIRouter()
 chaos_engine = ChaosEngine()
@@ -26,6 +28,12 @@ class TTSRequest(BaseModel):
 
 class CommandRequest(BaseModel):
     command: str = Field(..., min_length=1, max_length=500)
+
+
+class TranslateRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=2000)
+    source: str = Field("auto", max_length=16)
+    target: str = Field("pl", max_length=16)
 
 
 @router.get("/health")
@@ -155,3 +163,14 @@ async def handle_command(request: CommandRequest):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+@router.post("/translate")
+async def translate(request: TranslateRequest):
+    try:
+        result = translate_text(request.text, source=request.source, target=request.target)
+        return {"success": True, **result}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+

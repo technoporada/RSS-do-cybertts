@@ -85,6 +85,7 @@ GOOGLE_API_KEY=twoj_klucz_gemini_tutaj
 - `GET /api/v1/osint-search?query=...` — szybkie wyszukiwanie DuckDuckGo
 - `GET /api/v1/whois?domain=example.com` — prosty whois
 - `POST /api/v1/process-command` — demo endpoint komend/chaos
+- `POST /api/v1/translate` — tłumaczenie tekstu (`text`, `source`, `target`; LibreTranslate lokalnie lub fallback MyMemory)
 - `GET /api/v1/audio/{filename}` — pobranie audio
 - `GET /audio/{filename}` — statyczny mount audio
 
